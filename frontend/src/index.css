@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #F0F2FA;
+    color: #222D50;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+.cg-card {
+  background-color: #FFFFFF;
+  border-radius: 22px;
+  box-shadow: 0 8px 28px rgba(34, 45, 80, 0.045);
+  border: 1px solid rgba(34, 45, 80, 0.05);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cg-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 36px rgba(34, 45, 80, 0.08);
+}

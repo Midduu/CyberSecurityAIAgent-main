@@ -238,3 +238,127 @@ def run(state: AgentState) -> dict[str, Any]:
                   f"overall severity={severity}.")
 
     return {"incident_plan": plan, "overall_severity": severity, "trace": [trace_line]}
+
+
+SEVERITY_WEIGHTS = {"CRITICAL": 25, "HIGH": 12, "MEDIUM": 5, "LOW": 2, "INFO": 0}
+
+
+def calculate_explainable_severity(events: list[dict], findings: list[dict]) -> dict[str, Any]:
+    """Compute an explainable incident priority score and severity level."""
+    counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    for item in events + findings:
+        sev = item.get("severity", "LOW")
+        counts[sev] = counts.get(sev, 0) + 1
+
+    raw_score = sum(counts[k] * SEVERITY_WEIGHTS[k] for k in counts)
+    # Cap normalized score at 100 while preserving raw points for transparency
+    priority_score = min(100, raw_score)
+    overall = _overall_severity(events, findings)
+
+    rules_triggered = []
+    if counts["CRITICAL"] > 0:
+        rules_triggered.append(
+            f"Rule 1 (CRITICAL escalation): {counts['CRITICAL']} CRITICAL finding(s) detected -> overall priority CRITICAL (P1)."
+        )
+    elif counts["HIGH"] > 0:
+        rules_triggered.append(
+            f"Rule 2 (HIGH escalation): {counts['HIGH']} HIGH finding(s) detected -> overall priority HIGH (P2)."
+        )
+    elif counts["MEDIUM"] > 0:
+        rules_triggered.append(
+            f"Rule 3 (MEDIUM escalation): {counts['MEDIUM']} MEDIUM finding(s) detected -> overall priority MEDIUM (P3)."
+        )
+    else:
+        rules_triggered.append("Rule 4 (Baseline): No HIGH/CRITICAL issues detected -> INFO/LOW priority (P4).")
+
+    event_types = {e.get("type") for e in events}
+    if "brute_force_then_success" in event_types and "privilege_escalation" in event_types:
+        rules_triggered.append(
+            "Kill-chain correlation rule: brute_force_then_success + privilege_escalation indicates active post-compromise progression."
+        )
+    if "possible_data_exfiltration" in event_types:
+        rules_triggered.append(
+            "Exfiltration escalation rule: anomalous large outbound transfer to external destination requires immediate host isolation."
+        )
+
+    priority_label = {"CRITICAL": "P1 - Immediate", "HIGH": "P2 - Urgent", "MEDIUM": "P3 - Scheduled", "LOW": "P4 - Advisory"}.get(overall, "P4 - Informational")
+
+    return {
+        "overall_severity": overall,
+        "priority_label": priority_label,
+        "priority_score": priority_score,
+        "raw_weighted_score": raw_score,
+        "severity_counts": counts,
+        "rules_triggered": rules_triggered,
+    }
+
+
+def generate_recovery_procedures(events: list[dict], findings: list[dict]) -> list[str]:
+    """Generate structured recovery procedures aligned with NIST CSF RC.RP."""
+    procedures: list[str] = []
+    event_types = {e.get("type") for e in events}
+    finding_types = {f.get("type") for f in findings}
+
+    if event_types & {"brute_force_then_success", "privilege_escalation", "possible_data_exfiltration"}:
+        procedures.append(
+            "Restore affected host from a verified pre-incident clean backup or golden image after forensic capture."
+        )
+        procedures.append(
+            "Reset all local and service account credentials, invalidate active SSH keys/tokens, and enforce MFA before reconnecting."
+        )
+    if finding_types & {"hardcoded_secret", "sql_injection_risk", "vulnerable_dependency"}:
+        procedures.append(
+            "Deploy patched application build with rotated secrets and verified dependency lockfile to staging, then promote to production."
+        )
+    if finding_types & {"container_runs_as_root", "outdated_base_image"}:
+        procedures.append(
+            "Rebuild and redeploy container workloads using non-root USER privileges and digest-pinned base images."
+        )
+    if not procedures:
+        procedures.append("Verify baseline system integrity, review audit logs, and resume normal monitoring operations.")
+    else:
+        procedures.append("Conduct post-incident lessons-learned review and re-run CyberGuard AI verification scan to confirm closure.")
+    return procedures
+
+
+def run_incident_response_standalone(
+    events: list[dict],
+    findings: list[dict],
+    threat_matches: list[dict] | None = None,
+    policy_gaps: list[dict] | None = None,
+    ir_playbook_path: str | None = None,
+    mode: str = "demo",
+) -> dict[str, Any]:
+    """Standalone execution helper for the Incident Response workspace."""
+    from pathlib import Path
+
+    playbook_path = ir_playbook_path or str(
+        Path(__file__).parent.parent / "data" / "knowledge_base" / "ir_playbook.json"
+    )
+    state: AgentState = {
+        "detected_events": events,
+        "vuln_findings": findings,
+        "threat_matches": threat_matches or [],
+        "policy_gaps": policy_gaps or [],
+        "ir_playbook_path": playbook_path,
+        "mode": mode,
+    }
+    res = run(state)
+    plan = res["incident_plan"]
+    severity_analysis = calculate_explainable_severity(events, findings)
+    recovery_procedures = generate_recovery_procedures(events, findings)
+
+    return {
+        "mode": mode,
+        "overall_severity": res["overall_severity"],
+        "severity_analysis": severity_analysis,
+        "incident_plan": {
+            **plan,
+            "recovery_procedures": recovery_procedures,
+        },
+        "safety_notice": (
+            "CyberGuard AI generates advisory containment, remediation, and recovery plans only. "
+            "It NEVER automatically executes destructive security actions (such as blocking IPs, "
+            "deleting user accounts, or isolating hosts)."
+        ),
+    }

@@ -176,3 +176,105 @@ def run(state: AgentState) -> dict[str, Any]:
                   f"SOC 2 control excerpts for {all_findings_count} finding(s).")
 
     return {"policy_gaps": policy_gaps, "trace": [trace_line]}
+
+
+AVAILABLE_STANDARDS = ("ISO27001", "NIST_CSF", "SOC2")
+
+
+def check_compliance_standalone(
+    findings: list[dict[str, Any]],
+    standards: list[str] | None = None,
+    compliance_kb_dir: str | None = None,
+    mode: str = "demo",
+) -> dict[str, Any]:
+    """Standalone execution helper for the Security Policy Checker workspace.
+    Allows selecting specific frameworks (ISO27001, NIST_CSF, SOC2) and maps
+    findings to relevant controls with full control descriptions."""
+    kb_dir = compliance_kb_dir or str(Path(__file__).parent.parent / "data" / "knowledge_base" / "compliance_standards")
+    selected = [s.upper() for s in (standards or list(AVAILABLE_STANDARDS)) if s.upper() in AVAILABLE_STANDARDS]
+    if not selected:
+        selected = list(AVAILABLE_STANDARDS)
+
+    all_docs = [d for d in _load_compliance_documents(kb_dir) if d.metadata["standard"] in selected]
+    retriever = TfidfRetriever(all_docs) if mode != "live" else None
+    table = vector_store.get_compliance_table(kb_dir) if mode == "live" else None
+
+    gaps: list[dict[str, Any]] = []
+    controls_by_standard: dict[str, set[str]] = {s: set() for s in selected}
+
+    for f in findings:
+        ftype = f.get("type", "finding")
+        desc = f.get("description", "") or ftype
+        query = f"{ftype} {desc}"
+
+        control_details: list[dict[str, Any]] = []
+        if mode == "live":
+            raw_rows: list[dict[str, Any]] = []
+            for std in selected:
+                raw_rows.extend(vector_store.search_compliance(table, query, k=2, standard=std))
+            # Keep top 3 overall
+            raw_rows = raw_rows[:3]
+            for m in raw_rows:
+                controls_by_standard.setdefault(m["standard"], set()).add(m["control_id"])
+                control_details.append({
+                    "standard": m["standard"],
+                    "control_id": m["control_id"],
+                    "description": m["text"],
+                    "relevance": None,
+                })
+            analysis = (
+                _synthesize_live(desc, raw_rows) if raw_rows
+                else f"No directly relevant control found for: {desc}."
+            )
+        else:
+            matches = retriever.retrieve(query, k=3)
+            for doc, score in matches:
+                meta = doc.metadata
+                controls_by_standard.setdefault(meta["standard"], set()).add(meta["control_id"])
+                control_details.append({
+                    "standard": meta["standard"],
+                    "control_id": meta["control_id"],
+                    "description": meta["text"],
+                    "relevance": round(float(score), 4),
+                })
+            analysis = _synthesize_demo(desc, matches)
+
+        top_ctrl = (
+            f"{control_details[0]['standard']} {control_details[0]['control_id']}"
+            if control_details else None
+        )
+        recommendation = (
+            f"Strengthen controls against '{ftype}' by implementing {top_ctrl}."
+            if top_ctrl else f"No mapped control found for '{ftype}'; review manually against {', '.join(selected)}."
+        )
+
+        gaps.append({
+            "finding_type": ftype,
+            "finding_description": desc,
+            "matched_controls": [f"{c['standard']} {c['control_id']}" for c in control_details],
+            "control_details": control_details,
+            "analysis": analysis,
+            "recommendation": recommendation,
+        })
+
+    standard_summary = [
+        {
+            "standard": std,
+            "implicated_controls_count": len(ctrls),
+            "implicated_controls": sorted(ctrls),
+        }
+        for std, ctrls in controls_by_standard.items()
+    ]
+
+    return {
+        "mode": mode,
+        "selected_standards": selected,
+        "findings_assessed": len(findings),
+        "policy_gaps": gaps,
+        "standard_summary": standard_summary,
+        "compliance_disclaimer": (
+            "Automated RAG control mapping identifies potentially implicated excerpts from ISO 27001, "
+            "NIST CSF 2.0, and SOC 2 knowledge bases. It does NOT constitute formal certification, "
+            "legal compliance attestation, or a complete external audit."
+        ),
+    }

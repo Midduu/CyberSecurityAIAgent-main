@@ -162,3 +162,131 @@ def run(state: AgentState) -> dict[str, Any]:
                   f"{len(state.get('detected_events', [])) + len(state.get('vuln_findings', []))} finding(s).")
 
     return {"threat_matches": threat_matches, "trace": [trace_line]}
+
+
+def investigate_threat_standalone(
+    query_text: str | None = None,
+    cve_id: str | None = None,
+    suspicious_ip: str | None = None,
+    findings: list[dict[str, Any]] | None = None,
+    cve_kb_path: str | None = None,
+    mode: str = "demo",
+) -> dict[str, Any]:
+    """Standalone execution helper for the Threat Intelligence workspace.
+    Accepts CVE IDs, threat descriptions, suspicious IPs (with explicit offline KB
+    limitation note), or upstream findings, and retrieves supporting CVE/advisory
+    records using the project's RAG backend."""
+    kb_path = cve_kb_path or str(Path(__file__).parent.parent / "data" / "knowledge_base" / "cve_database.json")
+    raw_entries = json.loads(Path(kb_path).read_text())
+    entries_by_id = {e["id"].upper(): e for e in raw_entries}
+
+    queries: list[dict[str, Any]] = []
+    if cve_id and cve_id.strip():
+        cid = cve_id.strip().upper()
+        queries.append({"source": "cve_lookup", "finding_type": "cve_lookup", "query": cid, "label": f"CVE Lookup: {cid}"})
+    if query_text and query_text.strip():
+        q = query_text.strip()
+        queries.append({"source": "manual_query", "finding_type": "threat_query", "query": q, "label": q})
+    if suspicious_ip and suspicious_ip.strip():
+        ip = suspicious_ip.strip()
+        queries.append({
+            "source": "ip_investigation",
+            "finding_type": "suspicious_ip",
+            "query": f"ssh brute force port scan data exfiltration external host {ip}",
+            "label": f"Suspicious IP behavior correlation for {ip}",
+        })
+    for f in findings or []:
+        ftype = f.get("type", "finding")
+        desc = f.get("description", "")
+        comp = f.get("component", "")
+        queries.append({
+            "source": f.get("source", "upstream_finding"),
+            "finding_type": ftype,
+            "query": f"{ftype} {comp} {desc}".strip(),
+            "label": desc or ftype,
+        })
+
+    if not queries:
+        queries.append({
+            "source": "default_overview",
+            "finding_type": "knowledge_base_query",
+            "query": "ssh brute force sql injection hardcoded secret container root",
+            "label": "Default threat intelligence baseline query",
+        })
+
+    retriever = TfidfRetriever(_load_cve_documents(kb_path)) if mode != "live" else None
+    table = vector_store.get_cve_table(kb_path) if mode == "live" else None
+
+    investigations: list[dict[str, Any]] = []
+    for item in queries:
+        matched_records: list[dict[str, Any]] = []
+        if item["source"] == "cve_lookup" and item["query"] in entries_by_id:
+            exact = entries_by_id[item["query"]]
+            matched_records.append({
+                "id": exact["id"],
+                "cvss": exact.get("cvss", 0.0),
+                "severity": exact.get("severity", "UNKNOWN"),
+                "affected_software": exact.get("affected_software", []),
+                "affected_versions": exact.get("affected_versions", "n/a"),
+                "published": exact.get("published", "n/a"),
+                "summary": exact["summary"],
+                "relevance": 1.0,
+            })
+            analysis = (
+                f"Exact match found in local CVE knowledge base for {exact['id']} "
+                f"(CVSS {exact.get('cvss')}, {exact.get('severity')}): {exact['summary']}"
+            )
+        elif mode == "live":
+            rows = vector_store.search_cve(table, item["query"], k=3)
+            for m in rows:
+                kb_entry = entries_by_id.get(m["doc_id"].upper(), {})
+                matched_records.append({
+                    "id": m["doc_id"],
+                    "cvss": m.get("cvss", kb_entry.get("cvss", 0.0)),
+                    "severity": m.get("severity", kb_entry.get("severity", "UNKNOWN")),
+                    "affected_software": kb_entry.get("affected_software", []),
+                    "affected_versions": kb_entry.get("affected_versions", "n/a"),
+                    "published": kb_entry.get("published", "n/a"),
+                    "summary": m["summary"],
+                    "relevance": None,
+                })
+            analysis = (
+                _synthesize_live(item["label"], rows) if rows
+                else f"No closely related CVE/advisory found in the knowledge base for: {item['label']}."
+            )
+        else:
+            matches = retriever.retrieve(item["query"], k=3)
+            for doc, score in matches:
+                meta = doc.metadata
+                matched_records.append({
+                    "id": meta["id"],
+                    "cvss": meta.get("cvss", 0.0),
+                    "severity": meta.get("severity", "UNKNOWN"),
+                    "affected_software": meta.get("affected_software", []),
+                    "affected_versions": meta.get("affected_versions", "n/a"),
+                    "published": meta.get("published", "n/a"),
+                    "summary": meta["summary"],
+                    "relevance": round(float(score), 4),
+                })
+            analysis = _synthesize_demo(item["label"], matches)
+
+        investigations.append({
+            "source": item["source"],
+            "finding_type": item["finding_type"],
+            "query": item["label"],
+            "matched_cves": [r["id"] for r in matched_records],
+            "evidence_records": matched_records,
+            "analysis": analysis,
+        })
+
+    return {
+        "mode": mode,
+        "retrieval_backend": "LanceDB + OpenRouter embeddings" if mode == "live" else "Offline TF-IDF cosine RAG",
+        "kb_entries_count": len(raw_entries),
+        "investigations": investigations,
+        "threat_feed_disclaimer": (
+            "Threat intelligence is retrieved strictly from the local curated CVE/advisory knowledge base "
+            "(data/knowledge_base/cve_database.json). Offline mode does NOT query live external threat feeds "
+            "or real-time IP reputation APIs."
+        ),
+    }

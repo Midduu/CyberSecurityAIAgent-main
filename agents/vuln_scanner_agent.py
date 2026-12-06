@@ -237,3 +237,69 @@ def run(state: AgentState) -> dict[str, Any]:
                   f"found {len(findings)} weakness(es){grounding_note}.")
 
     return {"vuln_findings": findings, "trace": [trace_line]}
+
+
+def _remediation_for_finding(finding: dict[str, Any]) -> str:
+    ftype = finding.get("type")
+    comp = finding.get("component", "target")
+    if ftype == "vulnerable_dependency":
+        ver = finding.get("version", "")
+        return f"Upgrade `{comp}` beyond pinned version `{ver}` to a patched release and verify in CI."
+    if ftype == "hardcoded_secret":
+        return f"Remove hardcoded credential from `{comp}`, rotate the secret immediately, and inject via a secrets manager."
+    if ftype == "sql_injection_risk":
+        return f"Refactor `{comp}` to use parameterized SQL queries or an ORM instead of string concatenation."
+    if ftype == "container_runs_as_root":
+        return "Add a non-root `USER` instruction in `Dockerfile` and rebuild the container image."
+    if ftype == "outdated_base_image":
+        return "Update the `FROM` base image in `Dockerfile` to a maintained, digest-pinned release."
+    return "Review finding manually and apply secure coding / configuration hardening."
+
+
+def _extract_file_and_line(component: str) -> tuple[str, int | None]:
+    if ":" in component:
+        file_part, _, line_part = component.rpartition(":")
+        if line_part.isdigit():
+            return file_part, int(line_part)
+    return component, None
+
+
+def scan_target_standalone(
+    target_path: str,
+    mode: str = "demo",
+    cve_kb_path: str | None = None,
+) -> dict[str, Any]:
+    """Standalone execution helper for the Vulnerability Scanner workspace."""
+    state_input: AgentState = {
+        "target_system_dir": target_path,
+        "mode": mode,
+        "cve_kb_path": cve_kb_path or str(Path(__file__).parent.parent / "data" / "knowledge_base" / "cve_database.json"),
+    }
+    result = run(state_input)
+    raw_findings = result.get("vuln_findings", [])
+
+    enriched: list[dict[str, Any]] = []
+    severity_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    category_counts: dict[str, int] = {}
+
+    for f in raw_findings:
+        file_name, line_no = _extract_file_and_line(str(f.get("component", "")))
+        sev = f.get("severity", "MEDIUM")
+        ftype = f.get("type", "unknown")
+        severity_counts[sev] = severity_counts.get(sev, 0) + 1
+        category_counts[ftype] = category_counts.get(ftype, 0) + 1
+        enriched.append({
+            **f,
+            "file": file_name,
+            "line_number": line_no,
+            "remediation": _remediation_for_finding(f),
+        })
+
+    return {
+        "target_path": target_path,
+        "mode": mode,
+        "vuln_findings": enriched,
+        "total_findings": len(enriched),
+        "severity_counts": severity_counts,
+        "category_counts": category_counts,
+    }

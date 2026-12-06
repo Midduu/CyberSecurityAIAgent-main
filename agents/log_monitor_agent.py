@@ -201,3 +201,64 @@ def run(state: AgentState) -> dict[str, Any]:
                   f"({len(all_lines)} total lines), found {len(all_events)} anomalous event(s).")
 
     return {"detected_events": all_events, "trace": [trace_line]}
+
+
+_LINE_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})")
+
+
+def _extract_event_timestamp(event: dict[str, Any]) -> str:
+    for item in event.get("evidence", []):
+        m = _LINE_TS_RE.match(str(item))
+        if m:
+            return m.group(1)
+    m = re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", event.get("description", ""))
+    return m.group(0) if m else "N/A"
+
+
+def analyze_logs_standalone(log_paths: list[str], include_ml: bool = True) -> dict[str, Any]:
+    """Standalone execution helper for the Log Monitoring workspace.
+    Preserves rule-based detection (analyze_auth_log + analyze_network_log) and
+    optionally runs ML-based anomaly detection (ml_log_detector.run_ml_analysis)."""
+    all_lines: list[str] = []
+    for path in log_paths:
+        all_lines.extend(_read_lines(path))
+
+    auth_events, flagged_ips = analyze_auth_log(all_lines)
+    net_events = analyze_network_log(all_lines)
+    all_events = auth_events + net_events
+
+    enriched_events = []
+    for ev in all_events:
+        enriched_events.append({
+            **ev,
+            "timestamp": _extract_event_timestamp(ev),
+        })
+
+    suspicious_ips = sorted({
+        ev.get("source_ip", "")
+        for ev in enriched_events
+        if ev.get("source_ip") and ev.get("source_ip") != "unknown"
+    } | set(flagged_ips))
+
+    severity_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    for ev in enriched_events:
+        sev = ev.get("severity", "INFO")
+        severity_counts[sev] = severity_counts.get(sev, 0) + 1
+
+    ml_result = None
+    if include_ml:
+        from agents.ml_log_detector import run_ml_analysis
+        ml_result = run_ml_analysis(all_lines)
+
+    return {
+        "files_scanned": len(log_paths),
+        "total_lines": len(all_lines),
+        "detected_events": enriched_events,
+        "suspicious_ips": suspicious_ips,
+        "severity_counts": severity_counts,
+        "ml_analysis": ml_result,
+        "monitoring_scope": (
+            "Point-in-time batch log analysis over uploaded/selected .log/.txt files "
+            "(not continuous real-time daemon streaming)."
+        ),
+    }

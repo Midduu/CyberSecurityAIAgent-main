@@ -13,6 +13,14 @@ pyarrow>=25.0.0
 gradio>=6.0.0
 pandas>=2.0.0
 
+# Used by CyberGuard AI platform (FastAPI backend, ML anomaly detection, PDF reports, tests).
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+scikit-learn>=1.5.0
+fpdf2>=2.8.0
+pytest>=8.0.0
+
 # Used only by scripts/generate_architecture_diagram.py. Not needed to run
 # the pipeline itself (main.py or app_gradio.py).
 matplotlib>=3.8.0
