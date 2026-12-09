@@ -1,0 +1,132 @@
+[
+  {
+    "id": "CVE-2023-38408",
+    "affected_software": ["openssh"],
+    "affected_versions": "<9.3p2",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "summary": "PKCS#11 feature in ssh-agent in OpenSSH before 9.3p2 allows remote attackers to execute arbitrary code via forwarded ssh-agent socket.",
+    "keywords": ["ssh", "openssh", "remote code execution", "agent", "forwarding"],
+    "published": "2023-07-19"
+  },
+  {
+    "id": "CVE-2020-14145",
+    "affected_software": ["openssh"],
+    "affected_versions": "<=8.3",
+    "cvss": 5.9,
+    "severity": "MEDIUM",
+    "summary": "Observable discrepancy in OpenSSH client allows man-in-the-middle attackers to conduct partial plaintext-recovery attacks.",
+    "keywords": ["ssh", "openssh", "mitm", "information disclosure"],
+    "published": "2020-06-15"
+  },
+  {
+    "id": "CVE-2019-15107",
+    "affected_software": ["webmin"],
+    "affected_versions": "<1.930",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "summary": "Backdoor in password reset feature allows remote command execution via password_change.cgi.",
+    "keywords": ["webmin", "backdoor", "remote code execution", "password reset"],
+    "published": "2019-08-19"
+  },
+  {
+    "id": "CVE-2022-40023",
+    "affected_software": ["ssh-brute-force-pattern"],
+    "affected_versions": "n/a",
+    "cvss": 7.5,
+    "severity": "HIGH",
+    "summary": "General advisory: repeated failed SSH authentication attempts followed by a successful login from the same source is a documented credential-stuffing / brute-force compromise indicator (MITRE ATT&CK T1110 Brute Force).",
+    "keywords": ["brute force", "credential stuffing", "ssh", "failed login", "attack pattern", "t1110"],
+    "published": "2022-01-10"
+  },
+  {
+    "id": "CVE-2021-41773",
+    "affected_software": ["apache", "httpd"],
+    "affected_versions": "2.4.49",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "summary": "Path traversal and remote code execution in Apache HTTP Server 2.4.49 via crafted URI.",
+    "keywords": ["apache", "path traversal", "rce", "web server"],
+    "published": "2021-10-05"
+  },
+  {
+    "id": "CVE-2019-11324",
+    "affected_software": ["python-requests", "requests"],
+    "affected_versions": "<2.20.0",
+    "cvss": 5.9,
+    "severity": "MEDIUM",
+    "summary": "python-requests before 2.20.0 sends certificate verification-relevant headers to incorrect host during redirect, exposing credentials.",
+    "keywords": ["requests", "python", "certificate", "credential exposure", "redirect"],
+    "published": "2019-04-25"
+  },
+  {
+    "id": "CVE-2019-20477",
+    "affected_software": ["pyyaml"],
+    "affected_versions": "<=5.1",
+    "cvss": 9.8,
+    "severity": "CRITICAL",
+    "summary": "PyYAML before 5.1 allows arbitrary code execution via python/object/apply constructor in yaml.load, when parsing untrusted YAML.",
+    "keywords": ["pyyaml", "deserialization", "yaml.load", "remote code execution", "python"],
+    "published": "2020-03-01"
+  },
+  {
+    "id": "CVE-2018-18074",
+    "affected_software": ["python-requests", "requests"],
+    "affected_versions": "<2.20.0",
+    "cvss": 6.1,
+    "severity": "MEDIUM",
+    "summary": "Requests library strips Authorization header incorrectly on cross-origin redirect, leading to potential credential leakage.",
+    "keywords": ["requests", "python", "authorization header", "redirect", "credential leak"],
+    "published": "2018-10-09"
+  },
+  {
+    "id": "CVE-2019-5736",
+    "affected_software": ["docker", "runc"],
+    "affected_versions": "<18.09.2",
+    "cvss": 8.6,
+    "severity": "HIGH",
+    "summary": "runc container escape allows a malicious container to overwrite the host runc binary and gain root on the host.",
+    "keywords": ["docker", "runc", "container escape", "privilege escalation", "root"],
+    "published": "2019-02-11"
+  },
+  {
+    "id": "CVE-2017-5638",
+    "affected_software": ["struts"],
+    "affected_versions": "2.3.5-2.3.31,2.5-2.5.10",
+    "cvss": 10.0,
+    "severity": "CRITICAL",
+    "summary": "Apache Struts Jakarta Multipart parser RCE via crafted Content-Type header (used in the 2017 Equifax breach).",
+    "keywords": ["struts", "rce", "content-type", "equifax"],
+    "published": "2017-03-10"
+  },
+  {
+    "id": "CVE-2023-32731",
+    "affected_software": ["docker-base-image", "container-root-user"],
+    "affected_versions": "n/a",
+    "cvss": 6.5,
+    "severity": "MEDIUM",
+    "summary": "General advisory: containers configured to run as root (no USER directive) significantly increase blast radius if the runtime or application is compromised, violating least-privilege hardening guidance (CIS Docker Benchmark 4.1).",
+    "keywords": ["docker", "root user", "least privilege", "container hardening", "cis benchmark"],
+    "published": "2023-05-01"
+  },
+  {
+    "id": "ADVISORY-HARDCODED-SECRETS",
+    "affected_software": ["application-source-code"],
+    "affected_versions": "n/a",
+    "cvss": 7.5,
+    "severity": "HIGH",
+    "summary": "General advisory: hardcoded credentials, API keys, or secrets committed to application source code are a top OWASP/CWE-798 weakness enabling credential compromise if source is exposed or leaked.",
+    "keywords": ["hardcoded secret", "api key", "credentials", "cwe-798", "owasp"],
+    "published": "2023-01-01"
+  },
+  {
+    "id": "ADVISORY-SQL-CONCAT",
+    "affected_software": ["application-source-code"],
+    "affected_versions": "n/a",
+    "cvss": 8.6,
+    "severity": "HIGH",
+    "summary": "General advisory: building SQL queries via string concatenation of user input is a classic CWE-89 SQL Injection vulnerability pattern.",
+    "keywords": ["sql injection", "cwe-89", "string concatenation", "database"],
+    "published": "2023-01-01"
+  }
+]

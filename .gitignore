@@ -1,0 +1,14 @@
+.DS_Store
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+incident_report.md
+incident_report_raw.json
+frontend/node_modules/
+frontend/dist/
+data/cyberguard.db
+data/uploads/
+data/reports/
+.pytest_cache/

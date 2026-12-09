@@ -1,0 +1,129 @@
+[
+  {
+    "id": "PLAYBOOK-CREDENTIAL-BRUTE-FORCE",
+    "category": "authentication",
+    "title": "Credential brute-force / stuffing response",
+    "summary": "Repeated failed authentication attempts against SSH or another login service, potentially followed by a successful login, indicating a brute-force or credential-stuffing attack in progress or already succeeded.",
+    "keywords": ["brute force", "credential stuffing", "ssh", "failed login", "password guessing", "t1110"],
+    "immediate_actions": [
+      "Disable or rotate credentials for the targeted/compromised account immediately",
+      "Block the source IP at the firewall/WAF",
+      "Force re-authentication with MFA for all administrative accounts"
+    ],
+    "remediation_actions": [
+      "Enable account lockout policy after a small number of failed attempts",
+      "Deploy rate limiting / fail2ban-style tooling on the authentication service",
+      "Require MFA for all remote administrative access going forward"
+    ]
+  },
+  {
+    "id": "PLAYBOOK-PRIVILEGE-ESCALATION",
+    "category": "access_control",
+    "title": "Privilege escalation / unauthorized account creation response",
+    "summary": "A session (often one derived from a compromised login) runs sudo, useradd, or usermod to gain elevated privileges or create a persistence account.",
+    "keywords": ["privilege escalation", "sudo", "useradd", "usermod", "persistence", "backdoor account"],
+    "immediate_actions": [
+      "Audit and immediately disable any accounts created or modified during the incident window",
+      "Revoke sudo/group membership changes made outside change control",
+      "Isolate the affected host pending forensic review"
+    ],
+    "remediation_actions": [
+      "Review and tighten sudoers configuration to least privilege",
+      "Alert on any useradd/usermod/sudo command executed from a session tied to a flagged IP or recent auth failure",
+      "Require approval workflow for privilege-granting commands on production hosts"
+    ]
+  },
+  {
+    "id": "PLAYBOOK-DATA-EXFILTRATION",
+    "category": "data_protection",
+    "title": "Possible data exfiltration response",
+    "summary": "An unusually large outbound transfer from an internal host to an external destination that is not a known-good endpoint, suggesting data may be leaving the environment without authorization.",
+    "keywords": ["data exfiltration", "outbound transfer", "large upload", "external host", "dlp"],
+    "immediate_actions": [
+      "Isolate the affected host from the network to stop further outbound transfer",
+      "Preserve packet captures / flow logs for the source and destination for forensic review",
+      "Identify what data the host had access to and assess exposure"
+    ],
+    "remediation_actions": [
+      "Deploy egress filtering / DLP alerting on unusually large outbound transfers",
+      "Restrict outbound network access from sensitive hosts to an allowlist of known destinations",
+      "Add anomaly-based alerting for outbound byte volume per host"
+    ]
+  },
+  {
+    "id": "PLAYBOOK-NETWORK-RECON",
+    "category": "network_security",
+    "title": "Port scan / network reconnaissance response",
+    "summary": "A single source probes many distinct destination ports in rapid succession, a classic reconnaissance signature that often precedes a targeted attack.",
+    "keywords": ["port scan", "reconnaissance", "probing", "firewall deny"],
+    "immediate_actions": [
+      "Block or rate-limit the scanning source IP at the perimeter firewall",
+      "Confirm no internal service accepted an unauthorized connection during the scan window"
+    ],
+    "remediation_actions": [
+      "Add automated blocking for sources that trigger a high volume of firewall denies in a short window",
+      "Reduce the externally-exposed port/service surface to only what's required"
+    ]
+  },
+  {
+    "id": "PLAYBOOK-VULNERABLE-DEPENDENCY",
+    "category": "vulnerability_management",
+    "title": "Vulnerable pinned dependency response",
+    "summary": "A dependency manifest pins a package version below the known security baseline, exposing the application to publicly known vulnerabilities in that package.",
+    "keywords": ["vulnerable dependency", "outdated package", "pinned version", "cve", "patch management"],
+    "immediate_actions": [
+      "Assess whether the vulnerable code path is reachable/exploitable in the current deployment"
+    ],
+    "remediation_actions": [
+      "Upgrade the dependency beyond the vulnerable version pin",
+      "Re-run the vulnerability scan to confirm resolution",
+      "Add automated dependency vulnerability scanning to the CI pipeline"
+    ]
+  },
+  {
+    "id": "PLAYBOOK-HARDCODED-SECRET",
+    "category": "secrets_management",
+    "title": "Hardcoded secret in source or image response",
+    "summary": "An API key, password, or other credential is committed directly in source code or baked into a container image layer (e.g. via a Dockerfile ENV instruction), rather than being injected at runtime from a secrets manager.",
+    "keywords": ["hardcoded secret", "cwe-798", "api key", "password in code", "secrets management"],
+    "immediate_actions": [
+      "Rotate the exposed credential immediately, treating it as compromised",
+      "Check access/audit logs for any usage of the exposed credential"
+    ],
+    "remediation_actions": [
+      "Remove the hardcoded secret from source and image layers",
+      "Migrate to a secrets manager (Vault, AWS Secrets Manager, SSM Parameter Store, etc.) with runtime injection",
+      "Add a pre-commit/CI secret-scanning check to prevent recurrence"
+    ]
+  },
+  {
+    "id": "PLAYBOOK-SQL-INJECTION",
+    "category": "application_security",
+    "title": "SQL injection risk response",
+    "summary": "Application code builds a SQL query via string concatenation of user-supplied input, a classic CWE-89 SQL injection pattern that can allow an attacker to manipulate or exfiltrate database contents.",
+    "keywords": ["sql injection", "cwe-89", "string concatenation", "parameterized query"],
+    "immediate_actions": [
+      "Review recent access logs/query logs for signs of injection attempts against the affected endpoint"
+    ],
+    "remediation_actions": [
+      "Refactor the query to use parameterized queries or an ORM instead of string concatenation",
+      "Add a regression test covering common injection payloads for this endpoint",
+      "Add a WAF rule to detect/block common SQL injection patterns as a compensating control"
+    ]
+  },
+  {
+    "id": "PLAYBOOK-CONTAINER-HARDENING",
+    "category": "container_security",
+    "title": "Container hardening gap response",
+    "summary": "A container image runs as root (no USER instruction) and/or is built from an outdated, unpinned, or end-of-life base image, both of which increase the blast radius if the container or its runtime is compromised.",
+    "keywords": ["container security", "root container", "outdated base image", "cis docker benchmark", "least privilege"],
+    "immediate_actions": [
+      "Confirm no active compromise has already exploited the root/outdated-image weakness"
+    ],
+    "remediation_actions": [
+      "Add a non-root USER instruction to the Dockerfile and rebuild the image",
+      "Rebuild from a current, maintained, digest-pinned base image",
+      "Add container image scanning (e.g. Trivy) to the CI pipeline to catch this class of issue automatically"
+    ]
+  }
+]
