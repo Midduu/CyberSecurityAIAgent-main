@@ -1,18 +1,3 @@
-This is a Hackathon project collaboratively developed by below team:
-Krishna Gudipati
-https://github.com/murthygk
-
-Samar Das
-https://github.com/samarC3R
-
-Sherry Dwelle
-https://github.com/Sldwelle
-
-Sachin Gaikwad
-https://github.com/amsachin
-
-Prasannasree Kolukula
-https://github.com/PassionToCode
 
 # Cyber Security AI Agent
 
